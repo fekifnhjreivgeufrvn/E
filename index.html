@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>osu! Diff Name Guesser</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --pink: #ff66aa;
+    --pink-light: #ff99cc;
+    --pink-dark: #cc3377;
+    --bg: #0d0a14;
+    --surface: #1a1225;
+    --surface2: #231830;
+    --border: #3a2050;
+    --text: #f0e8ff;
+    --muted: #8a7099;
+    --green: #66ffaa;
+    --red: #ff6677;
+    --yellow: #ffdd66;
+    --blue: #66aaff;
+    --osu: #ff66aa;
+    --taiko: #ffaa44;
+    --catch: #44ccff;
+    --mania: #bb66ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Quicksand', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(ellipse at 30% 20%, rgba(255,102,170,0.07) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 80%, rgba(100,50,180,0.1) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 760px;
+    padding: 24px 16px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  header .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(22px, 5vw, 32px);
+    font-weight: 700;
+    color: var(--pink);
+    letter-spacing: -1px;
+    text-shadow: 0 0 30px rgba(255,102,170,0.5);
+  }
+
+  header .logo span { color: var(--text); }
+
+  header p {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 6px;
+    letter-spacing: 0.5px;
+  }
+
+  /* Setup Panel */
+  .setup-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+
+  .setup-panel h2 {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .setup-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  @media (max-width: 500px) { .setup-grid { grid-template-columns: 1fr; } }
+
+  .field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .field select, .field input[type="number"] {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Quicksand', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+
+  .field select:focus, .field input[type="number"]:focus {
+    border-color: var(--pink);
+  }
+
+  .sr-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sr-row input { flex: 1; }
+  .sr-row span { color: var(--muted); font-size: 13px; font-weight: 600; }
+
+  /* Mode tabs */
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .mode-tab {
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1.5px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Quicksand', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .mode-tab[data-mode="0"].active { border-color: var(--osu); color: var(--osu); background: rgba(255,102,170,0.1); }
+  .mode-tab[data-mode="1"].active { border-color: var(--taiko); color: var(--taiko); background: rgba(255,170,68,0.1); }
+  .mode-tab[data-mode="2"].active { border-color: var(--catch); color: var(--catch); background: rgba(68,204,255,0.1); }
+  .mode-tab[data-mode="3"].active { border-color: var(--mania); color: var(--mania); background: rgba(187,102,255,0.1); }
+
+  .mode-tab:not(.active):hover { border-color: var(--text); color: var(--text); }
+
+  /* API key section */
+  .api-section {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+
+  .api-section label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .api-section .hint {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  .api-section .hint a {
+    color: var(--pink);
+    text-decoration: none;
+  }
+
+  .api-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .api-row input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .api-row input:focus { border-color: var(--pink); }
+
+  .btn-sm {
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    background: var(--surface2);
+    color: var(--text);
+    font-family: 'Quicksand', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.2s;
+    white-space: nowrap;
+  }
+  .btn-sm:hover { background: var(--border); }
+
+  /* Buttons */
+  .btn-primary {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, var(--pink-dark), var(--pink));
+    color: white;
+    font-family: 'Quicksand', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(255,102,170,0.3);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Status bar */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    color: var(--muted);
+    min-height: 42px;
+  }
+
+  .status-bar .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .status-bar.ok .dot { background: var(--green); }
+  .status-bar.error .dot { background: var(--red); }
+  .status-bar.loading .dot { background: var(--yellow); animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* Game Panel */
+  .game-panel { display: none; }
+  .game-panel.active { display: block; }
+
+  /* Map card */
+  .map-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    position: relative;
+  }
+
+  .map-banner {
+    height: 100px;
+    background: linear-gradient(135deg, var(--surface2), var(--border));
+    background-size: cover;
+    background-position: center;
+    position: relative;
+  }
+
+  .map-banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, transparent 30%, var(--surface) 100%);
+  }
+
+  .map-info {
+    padding: 16px 20px 20px;
+  }
+
+  .map-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+
+  .mode-badge {
+    padding: 2px 10px;
+    border-radius: 100px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .mode-badge.m0 { background: rgba(255,102,170,0.2); color: var(--osu); }
+  .mode-badge.m1 { background: rgba(255,170,68,0.2); color: var(--taiko); }
+  .mode-badge.m2 { background: rgba(68,204,255,0.2); color: var(--catch); }
+  .mode-badge.m3 { background: rgba(187,102,255,0.2); color: var(--mania); }
+
+  .map-title {
+    font-size: clamp(16px, 4vw, 22px);
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 4px;
+  }
+
+  .map-artist {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .diff-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .diff-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--surface2);
+    border: 1.5px solid var(--border);
+    transition: all 0.3s;
+  }
+
+  .diff-pill .sr-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .diff-pill.guessed {
+    border-color: var(--green);
+    background: rgba(102,255,170,0.1);
+    color: var(--green);
+  }
+
+  .diff-pill.revealed {
+    border-color: var(--red);
+    background: rgba(255,102,119,0.1);
+    color: var(--red);
+  }
+
+  /* Guess area */
+  .guess-area {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .guess-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .guess-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+  }
+
+  .lives-display {
+    display: flex;
+    gap: 5px;
+  }
+
+  .life {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--pink);
+    transition: all 0.3s;
+    box-shadow: 0 0 8px rgba(255,102,170,0.4);
+  }
+
+  .life.lost {
+    background: var(--surface2);
+    box-shadow: none;
+    border: 1.5px solid var(--border);
+  }
+
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .progress-bar {
+    flex: 1;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--pink-dark), var(--pink));
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+
+  .guess-input-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .guess-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Quicksand', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 12px 16px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .guess-input:focus { border-color: var(--pink); }
+
+  .guess-input.correct-flash {
+    border-color: var(--green);
+    background: rgba(102,255,170,0.05);
+  }
+
+  .guess-input.wrong-flash {
+    border-color: var(--red);
+    background: rgba(255,102,119,0.05);
+    animation: shake 0.3s ease;
+  }
+
+  @keyframes shake {
+    0%,100%{transform:translateX(0)}
+    25%{transform:translateX(-6px)}
+    75%{transform:translateX(6px)}
+  }
+
+  .btn-guess {
+    padding: 12px 20px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, var(--pink-dark), var(--pink));
+    color: white;
+    font-family: 'Quicksand', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn-guess:hover:not(:disabled) {
+    box-shadow: 0 4px 14px rgba(255,102,170,0.35);
+    transform: translateY(-1px);
+  }
+
+  .btn-guess:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Suggestions dropdown */
+  .autocomplete-wrap { position: relative; flex: 1; }
+
+  .suggestions {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: var(--surface2);
+    border: 1.5px solid var(--pink);
+    border-radius: 10px;
+    z-index: 100;
+    max-height: 180px;
+    overflow-y: auto;
+    display: none;
+  }
+
+  .suggestions.visible { display: block; }
+
+  .suggestion-item {
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.15s;
+  }
+
+  .suggestion-item:hover, .suggestion-item.focused { background: rgba(255,102,170,0.15); }
+
+  /* Result messages */
+  .result-msg {
+    text-align: center;
+    padding: 16px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 15px;
+    margin-top: 12px;
+    display: none;
+  }
+
+  .result-msg.win {
+    display: block;
+    background: rgba(102,255,170,0.1);
+    border: 1px solid var(--green);
+    color: var(--green);
+  }
+
+  .result-msg.lose {
+    display: block;
+    background: rgba(255,102,119,0.1);
+    border: 1px solid var(--red);
+    color: var(--red);
+  }
+
+  /* Next button */
+  .btn-next {
+    width: 100%;
+    padding: 13px;
+    border-radius: 10px;
+    border: 1.5px solid var(--pink);
+    background: transparent;
+    color: var(--pink);
+    font-family: 'Quicksand', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 12px;
+    display: none;
+  }
+
+  .btn-next:hover {
+    background: rgba(255,102,170,0.1);
+  }
+
+  .btn-next.visible { display: block; }
+
+  /* Scoreboard */
+  .scoreboard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .score-item { text-align: center; }
+  .score-item .val {
+    font-family: 'Space Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--pink);
+  }
+  .score-item .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* SR color helper */
+  .sr-easy { background: #88cc44; }
+  .sr-normal { background: #44aaff; }
+  .sr-hard { background: #ffcc44; }
+  .sr-insane { background: #ff7744; }
+  .sr-expert { background: #ff44aa; }
+  .sr-expert-plus { background: #cc44ff; }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 999;
+    max-width: 200px;
+  }
+
+  .tooltip.visible { opacity: 1; }
+
+  /* Spinner */
+  .spinner {
+    width: 18px; height: 18px;
+    border: 2px solid var(--border);
+    border-top-color: var(--pink);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Misc */
+  .mt-8 { margin-top: 8px; }
+  .text-center { text-align: center; }
+  .hidden { display: none !important; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">osu!<span>diff</span>guesser</div>
+    <p>Can you name every difficulty in the set?</p>
+  </header>
+
+  <!-- API credentials -->
+  <div class="setup-panel">
+    <h2>🔑 API credentials</h2>
+    <div class="api-section">
+      <label>Client ID & Secret</label>
+      <div class="api-row" style="margin-bottom:8px">
+        <input type="text" id="clientId" placeholder="Client ID (numbers)" autocomplete="off">
+        <button class="btn-sm" onclick="saveCredentials()">Save & Connect</button>
+      </div>
+      <div class="api-row">
+        <input type="password" id="clientSecret" placeholder="Client Secret" autocomplete="off">
+      </div>
+      <p class="hint">Get credentials at <a href="https://osu.ppy.sh/home/account/edit#oauth" target="_blank">osu.ppy.sh → Settings → OAuth</a>. Create a new application with any callback URL.</p>
+    </div>
+
+    <div id="statusBar" class="status-bar">
+      <div class="dot"></div>
+      <span id="statusText">Not connected. Enter credentials above.</span>
+    </div>
+
+    <h2 style="margin-top:20px">⚙️ Filters</h2>
+    <div style="margin-bottom:12px">
+      <label style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:8px">Game Mode</label>
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="0" onclick="selectMode(0)">osu!</button>
+        <button class="mode-tab" data-mode="1" onclick="selectMode(1)">Taiko</button>
+        <button class="mode-tab" data-mode="2" onclick="selectMode(2)">Catch</button>
+        <button class="mode-tab" data-mode="3" onclick="selectMode(3)">Mania</button>
+      </div>
+    </div>
+
+    <div class="setup-grid">
+      <div class="field">
+        <label>Min SR (star rating)</label>
+        <input type="number" id="srMin" value="0" min="0" max="20" step="0.5">
+      </div>
+      <div class="field">
+        <label>Max SR (star rating)</label>
+        <input type="number" id="srMax" value="10" min="0" max="20" step="0.5">
+      </div>
+    </div>
+
+    <div class="field" style="margin-bottom:16px">
+      <label>Ranked Status</label>
+      <select id="rankedStatus">
+        <option value="">Any (ranked + loved + approved)</option>
+        <option value="ranked" selected>Ranked</option>
+        <option value="loved">Loved</option>
+        <option value="approved">Approved</option>
+      </select>
+    </div>
+
+    <button class="btn-primary" id="startBtn" onclick="startGame()" disabled>Start Game</button>
+  </div>
+
+  <!-- Game -->
+  <div class="game-panel" id="gamePanel">
+    <div class="scoreboard">
+      <div class="score-item">
+        <div class="val" id="scoreWins">0</div>
+        <div class="lbl">Maps Won</div>
+      </div>
+      <div class="score-item">
+        <div class="val" id="scoreLoss">0</div>
+        <div class="lbl">Maps Lost</div>
+      </div>
+      <div class="score-item">
+        <div class="val" id="scoreDiffs">0</div>
+        <div class="lbl">Diffs Guessed</div>
+      </div>
+      <div class="score-item">
+        <div class="val" id="scoreMistakes">0</div>
+        <div class="lbl">Mistakes</div>
+      </div>
+    </div>
+
+    <!-- Map card -->
+    <div class="map-card" id="mapCard">
+      <div class="map-banner" id="mapBanner"></div>
+      <div class="map-info">
+        <div class="map-meta">
+          <span class="mode-badge" id="modeBadge">osu!</span>
+          <span id="mapCreator" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+        <div class="map-title" id="mapTitle">Loading...</div>
+        <div class="map-artist" id="mapArtist"></div>
+        <div class="diff-pills" id="diffPills"></div>
+      </div>
+    </div>
+
+    <!-- Guess -->
+    <div class="guess-area">
+      <div class="guess-top">
+        <div class="guess-label">Guess a difficulty name</div>
+        <div class="lives-display" id="livesDisplay"></div>
+      </div>
+      <div class="progress-row">
+        <span id="progressText">0 / 0 guessed</span>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="guess-input-row">
+        <div class="autocomplete-wrap">
+          <input class="guess-input" type="text" id="guessInput"
+            placeholder="Type difficulty name..."
+            autocomplete="off"
+            oninput="onGuessInput()"
+            onkeydown="onGuessKey(event)">
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+        <button class="btn-guess" id="guessBtn" onclick="submitGuess()">Guess</button>
+      </div>
+      <div class="result-msg" id="resultMsg"></div>
+      <button class="btn-next" id="nextBtn" onclick="nextMap()">Next Map →</button>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let accessToken = null;
+let currentMapset = null;
+let currentDiffs = [];       // all diff names (lowercase normalized for comparison)
+let currentDiffsDisplay = []; // original display names
+let guessedIndices = new Set();
+let lives = 5;
+let maxLives = 5;
+let gameOver = false;
+let selectedMode = 0;
+let score = { wins: 0, loss: 0, diffs: 0, mistakes: 0 };
+let suggestFocused = -1;
+let fetchedMapsets = [];
+let usedIds = new Set();
+
+// ─── Credentials & Auth ──────────────────────────────────────────────────────
+async function saveCredentials() {
+  const id = document.getElementById('clientId').value.trim();
+  const secret = document.getElementById('clientSecret').value.trim();
+  if (!id || !secret) return alert('Enter both Client ID and Client Secret.');
+
+  setStatus('loading', 'Connecting...');
+  try {
+    const resp = await fetch('https://osu.ppy.sh/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: parseInt(id),
+        client_secret: secret,
+        grant_type: 'client_credentials',
+        scope: 'public'
+      })
+    });
+    const data = await resp.json();
+    if (data.access_token) {
+      accessToken = data.access_token;
+      setStatus('ok', 'Connected! Ready to play.');
+      document.getElementById('startBtn').disabled = false;
+    } else {
+      setStatus('error', 'Auth failed: ' + (data.message || 'Invalid credentials.'));
+    }
+  } catch(e) {
+    setStatus('error', 'Network error: ' + e.message);
+  }
+}
+
+function setStatus(type, text) {
+  const bar = document.getElementById('statusBar');
+  const txt = document.getElementById('statusText');
+  bar.className = 'status-bar ' + type;
+  txt.textContent = text;
+  if (type === 'loading') {
+    txt.innerHTML = `<span class="spinner"></span> ${text}`;
+  }
+}
+
+// ─── Mode selection ──────────────────────────────────────────────────────────
+function selectMode(m) {
+  selectedMode = m;
+  document.querySelectorAll('.mode-tab').forEach(t => {
+    t.classList.toggle('active', parseInt(t.dataset.mode) === m);
+  });
+}
+
+const modeNames = ['osu!', 'Taiko', 'Catch', 'Mania'];
+const modeBadgeClass = ['m0', 'm1', 'm2', 'm3'];
+
+// ─── SR color ────────────────────────────────────────────────────────────────
+function srColor(sr) {
+  if (sr < 2) return 'sr-easy';
+  if (sr < 2.7) return 'sr-normal';
+  if (sr < 4) return 'sr-hard';
+  if (sr < 5.3) return 'sr-insane';
+  if (sr < 6.5) return 'sr-expert';
+  return 'sr-expert-plus';
+}
+
+// ─── Fetch beatmapsets ───────────────────────────────────────────────────────
+async function fetchMapsets() {
+  const srMin = parseFloat(document.getElementById('srMin').value) || 0;
+  const srMax = parseFloat(document.getElementById('srMax').value) || 10;
+  const status = document.getElementById('rankedStatus').value;
+
+  // Build query string using osu! search syntax
+  let q = `stars>${srMin} stars<${srMax}`;
+  if (status) q += ` status=${status}`;
+
+  // Random page offset for variety
+  const page = Math.floor(Math.random() * 10) + 1;
+
+  const params = new URLSearchParams({
+    q,
+    m: selectedMode,
+    s: status || 'any',
+    sort: 'plays_desc',
+    page
+  });
+
+  const resp = await fetch(`https://osu.ppy.sh/api/v2/beatmapsets/search?${params}`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    }
+  });
+
+  if (!resp.ok) throw new Error(`API error ${resp.status}`);
+  const data = await resp.json();
+  return data.beatmapsets || [];
+}
+
+// ─── Game flow ───────────────────────────────────────────────────────────────
+async function startGame() {
+  if (!accessToken) return;
+  document.getElementById('startBtn').disabled = true;
+  setStatus('loading', 'Fetching maps...');
+
+  try {
+    fetchedMapsets = await fetchMapsets();
+    usedIds.clear();
+    document.getElementById('gamePanel').classList.add('active');
+    document.querySelector('.setup-panel').style.marginBottom = '0';
+    updateScore();
+    await loadNextMap();
+    setStatus('ok', 'Playing! Good luck 🎵');
+  } catch(e) {
+    setStatus('error', 'Failed to fetch maps: ' + e.message);
+  } finally {
+    document.getElementById('startBtn').disabled = false;
+  }
+}
+
+async function loadNextMap() {
+  // Filter unused, filter to only sets that have at least 2 diffs in the mode
+  let candidates = fetchedMapsets.filter(s => !usedIds.has(s.id));
+  
+  // Filter: must have beatmaps matching the selected mode (or converts)
+  candidates = candidates.filter(s => {
+    const maps = (s.beatmaps || []).filter(b => b.mode_int === selectedMode || (b.mode === modeNames[selectedMode].toLowerCase()));
+    return maps.length >= 1;
+  });
+
+  if (candidates.length === 0) {
+    // Refetch
+    setStatus('loading', 'Loading more maps...');
+    try {
+      fetchedMapsets = await fetchMapsets();
+      usedIds.clear();
+      candidates = fetchedMapsets;
+    } catch(e) {
+      alert('Could not fetch more maps. Check filters.');
+      return;
+    }
+  }
+
+  if (candidates.length === 0) {
+    alert('No maps found with current filters. Try adjusting SR range or status.');
+    return;
+  }
+
+  const mapset = candidates[Math.floor(Math.random() * candidates.length)];
+  usedIds.add(mapset.id);
+  currentMapset = mapset;
+
+  // Get diffs for the selected mode
+  const modeDiffs = (mapset.beatmaps || []).filter(b => {
+    return b.mode_int === selectedMode;
+  });
+
+  // Fall back to all diffs if mode filtering gives empty (shouldn't happen)
+  const diffs = modeDiffs.length > 0 ? modeDiffs : (mapset.beatmaps || []);
+
+  currentDiffsDisplay = diffs.map(b => b.version);
+  currentDiffs = diffs.map(b => normalize(b.version));
+
+  // Build SR info
+  const srInfo = {};
+  diffs.forEach(b => { srInfo[normalize(b.version)] = b.difficulty_rating; });
+
+  guessedIndices = new Set();
+  lives = maxLives;
+  gameOver = false;
+
+  // Render map card
+  renderMapCard(mapset, diffs, srInfo);
+  renderLives();
+  updateProgress();
+  clearGuessArea();
+  document.getElementById('guessInput').disabled = false;
+  document.getElementById('guessBtn').disabled = false;
+  document.getElementById('guessInput').focus();
+  document.getElementById('resultMsg').className = 'result-msg';
+  document.getElementById('resultMsg').textContent = '';
+  document.getElementById('nextBtn').className = 'btn-next';
+
+  // Store sr info globally for rendering
+  window._srInfo = srInfo;
+}
+
+function renderMapCard(mapset, diffs, srInfo) {
+  // Banner
+  const banner = document.getElementById('mapBanner');
+  const bgUrl = `https://assets.ppy.sh/beatmaps/${mapset.id}/covers/cover.jpg`;
+  banner.style.backgroundImage = `url('${bgUrl}')`;
+  banner.style.backgroundSize = 'cover';
+
+  document.getElementById('mapTitle').textContent = mapset.title;
+  document.getElementById('mapArtist').textContent = mapset.artist;
+  document.getElementById('mapCreator').textContent = 'mapped by ' + mapset.creator;
+
+  const badge = document.getElementById('modeBadge');
+  badge.textContent = modeNames[selectedMode];
+  badge.className = 'mode-badge ' + modeBadgeClass[selectedMode];
+
+  // Diff pills (hidden names)
+  const pills = document.getElementById('diffPills');
+  pills.innerHTML = '';
+  diffs.forEach((b, i) => {
+    const pill = document.createElement('div');
+    pill.className = 'diff-pill';
+    pill.id = 'pill-' + i;
+    const dot = document.createElement('div');
+    dot.className = 'sr-dot ' + srColor(b.difficulty_rating);
+    const name = document.createElement('span');
+    name.textContent = '?'.repeat(Math.min(b.version.length, 12));
+    name.id = 'pill-name-' + i;
+    pill.appendChild(dot);
+    pill.appendChild(name);
+
+    // Tooltip with SR
+    pill.addEventListener('mouseenter', (e) => showTooltip(e, `★ ${b.difficulty_rating.toFixed(2)}`));
+    pill.addEventListener('mouseleave', hideTooltip);
+
+    pills.appendChild(pill);
+  });
+}
+
+function renderLives() {
+  const display = document.getElementById('livesDisplay');
+  display.innerHTML = '';
+  for (let i = 0; i < maxLives; i++) {
+    const life = document.createElement('div');
+    life.className = 'life' + (i >= lives ? ' lost' : '');
+    display.appendChild(life);
+  }
+}
+
+function updateProgress() {
+  const total = currentDiffs.length;
+  const done = guessedIndices.size;
+  document.getElementById('progressText').textContent = `${done} / ${total} guessed`;
+  document.getElementById('progressFill').style.width = total > 0 ? `${(done/total)*100}%` : '0%';
+}
+
+function clearGuessArea() {
+  const input = document.getElementById('guessInput');
+  input.value = '';
+  input.className = 'guess-input';
+  hideSuggestions();
+}
+
+// ─── Guessing logic ──────────────────────────────────────────────────────────
+function normalize(s) {
+  return s.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function submitGuess(value) {
+  if (gameOver) return;
+  const input = document.getElementById('guessInput');
+  const raw = value !== undefined ? value : input.value;
+  const guess = normalize(raw);
+  if (!guess) return;
+
+  hideSuggestions();
+
+  // Check if already guessed
+  let found = false;
+  for (let i = 0; i < currentDiffs.length; i++) {
+    if (guessedIndices.has(i)) continue;
+    if (currentDiffs[i] === guess) {
+      // Correct!
+      guessedIndices.add(i);
+      revealPill(i, true);
+      score.diffs++;
+      found = true;
+      flashInput('correct-flash');
+      break;
+    }
+  }
+
+  if (!found) {
+    lives--;
+    score.mistakes++;
+    flashInput('wrong-flash');
+    renderLives();
+    if (lives <= 0) {
+      endGame(false);
+      return;
+    }
+  }
+
+  input.value = '';
+  updateProgress();
+  updateScore();
+
+  if (guessedIndices.size === currentDiffs.length) {
+    endGame(true);
+  }
+}
+
+function revealPill(index, correct) {
+  const pill = document.getElementById('pill-' + index);
+  const name = document.getElementById('pill-name-' + index);
+  if (!pill || !name) return;
+  pill.classList.add(correct ? 'guessed' : 'revealed');
+  name.textContent = currentDiffsDisplay[index];
+}
+
+function endGame(won) {
+  gameOver = true;
+  document.getElementById('guessInput').disabled = true;
+  document.getElementById('guessBtn').disabled = true;
+  hideSuggestions();
+
+  // Reveal all unrevealed
+  currentDiffs.forEach((_, i) => {
+    if (!guessedIndices.has(i)) revealPill(i, false);
+  });
+
+  if (won) {
+    score.wins++;
+    showResult('win', `🎉 Perfect! You named all ${currentDiffs.length} diffs!`);
+  } else {
+    score.loss++;
+    showResult('lose', `💀 Out of lives! Better luck next time.`);
+  }
+
+  updateScore();
+  document.getElementById('nextBtn').classList.add('visible');
+}
+
+function showResult(type, msg) {
+  const el = document.getElementById('resultMsg');
+  el.className = 'result-msg ' + type;
+  el.textContent = msg;
+}
+
+async function nextMap() {
+  document.getElementById('nextBtn').classList.remove('visible');
+  clearGuessArea();
+  await loadNextMap();
+}
+
+function updateScore() {
+  document.getElementById('scoreWins').textContent = score.wins;
+  document.getElementById('scoreLoss').textContent = score.loss;
+  document.getElementById('scoreDiffs').textContent = score.diffs;
+  document.getElementById('scoreMistakes').textContent = score.mistakes;
+}
+
+function flashInput(cls) {
+  const input = document.getElementById('guessInput');
+  input.classList.add(cls);
+  setTimeout(() => input.classList.remove(cls), 500);
+}
+
+// ─── Autocomplete ─────────────────────────────────────────────────────────────
+function onGuessInput() {
+  const val = normalize(document.getElementById('guessInput').value);
+  if (!val || gameOver) { hideSuggestions(); return; }
+
+  const remaining = currentDiffsDisplay.filter((_, i) => !guessedIndices.has(i));
+  const matches = remaining.filter(d => normalize(d).includes(val));
+
+  if (matches.length === 0) { hideSuggestions(); return; }
+
+  const sug = document.getElementById('suggestions');
+  sug.innerHTML = '';
+  suggestFocused = -1;
+
+  matches.slice(0, 8).forEach((m, i) => {
+    const item = document.createElement('div');
+    item.className = 'suggestion-item';
+    item.textContent = m;
+    item.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      submitGuess(m);
+    });
+    sug.appendChild(item);
+  });
+
+  sug.classList.add('visible');
+}
+
+function onGuessKey(e) {
+  const sug = document.getElementById('suggestions');
+  const items = sug.querySelectorAll('.suggestion-item');
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    suggestFocused = Math.min(suggestFocused + 1, items.length - 1);
+    updateSuggestFocus(items);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    suggestFocused = Math.max(suggestFocused - 1, -1);
+    updateSuggestFocus(items);
+  } else if (e.key === 'Enter') {
+    if (suggestFocused >= 0 && items[suggestFocused]) {
+      submitGuess(items[suggestFocused].textContent);
+    } else {
+      submitGuess();
+    }
+  } else if (e.key === 'Escape') {
+    hideSuggestions();
+  }
+}
+
+function updateSuggestFocus(items) {
+  items.forEach((el, i) => {
+    el.classList.toggle('focused', i === suggestFocused);
+  });
+  if (suggestFocused >= 0 && items[suggestFocused]) {
+    document.getElementById('guessInput').value = items[suggestFocused].textContent;
+  }
+}
+
+function hideSuggestions() {
+  document.getElementById('suggestions').classList.remove('visible');
+  suggestFocused = -1;
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.autocomplete-wrap')) hideSuggestions();
+});
+
+// ─── Tooltip ─────────────────────────────────────────────────────────────────
+function showTooltip(e, text) {
+  const t = document.getElementById('tooltip');
+  t.textContent = text;
+  t.classList.add('visible');
+  moveTooltip(e);
+}
+
+function hideTooltip() {
+  document.getElementById('tooltip').classList.remove('visible');
+}
+
+document.addEventListener('mousemove', (e) => {
+  if (document.getElementById('tooltip').classList.contains('visible')) {
+    moveTooltip(e);
+  }
+});
+
+function moveTooltip(e) {
+  const t = document.getElementById('tooltip');
+  t.style.left = (e.clientX + 12) + 'px';
+  t.style.top = (e.clientY - 8) + 'px';
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+// If localStorage has saved credentials, pre-fill
+try {
+  const saved = JSON.parse(localStorage.getItem('osu_creds') || 'null');
+  if (saved) {
+    document.getElementById('clientId').value = saved.id || '';
+    document.getElementById('clientSecret').value = saved.secret || '';
+  }
+} catch(e) {}
+
+document.getElementById('clientId').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('clientSecret').focus(); });
+document.getElementById('clientSecret').addEventListener('keydown', e => { if (e.key === 'Enter') saveCredentials(); });
+
+// Save credentials when connecting
+const origSave = saveCredentials;
+window.saveCredentials = async function() {
+  const id = document.getElementById('clientId').value.trim();
+  const secret = document.getElementById('clientSecret').value.trim();
+  try { localStorage.setItem('osu_creds', JSON.stringify({ id, secret })); } catch(e) {}
+  await origSave();
+};
+</script>
+</body>
+</html>
